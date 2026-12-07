@@ -30,9 +30,10 @@ app.registerExtension({
     function persistUI(){node.properties??={};node.properties.promptToolkitUI={collapsed:[...collapsed],negatives:[...negatives],heights:Object.fromEntries(heights)};}
     function capture(){for(const e of root.querySelectorAll("textarea[data-pt-key]")){if(e.offsetHeight)heights.set(e.dataset.ptKey,e.offsetHeight);}persistUI();}
     function area(p,value,fn,key,negative=false){const e=field(p,value,fn,"textarea");e.dataset.ptKey=key;e.placeholder=negative?"Negative":"Positive";if(negative)e.classList.add("pt-negative");const h=heights.get(key);if(h)e.style.height=h+"px";else {e.style.height="28px";e.style.height=Math.min(240,Math.max(28,e.scrollHeight+2))+"px";}observer?.observe(e);return e;}
-    function validate(c){if(!c||c.version!==1||!Array.isArray(c.groups))throw Error("Invalid configuration");const ids=new Set();for(const g of c.groups){if(!g||typeof g.id!=="string"||!g.id||ids.has(g.id)||!modes.includes(g.mode??"multi")||!Array.isArray(g.variants??[]))throw Error("Invalid group");ids.add(g.id);const vs=new Set();for(const v of g.variants??[]){if(!v||typeof v.id!=="string"||!v.id||vs.has(v.id))throw Error("Invalid variant");vs.add(v.id);for(const k of ["positive","negative"])if(v[k]!==undefined&&typeof v[k]!=="string")throw Error("Invalid prompt");}}return c;}
-    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const next=validate(JSON.parse(await f.text()));if(!confirm("Replace current configuration?"))return;capture();config=next;collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
-    function exportJSON(){const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download="prompt-builder.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    function validate(c){if(!c||c.version!==1||!Array.isArray(c.groups))throw Error("Invalid configuration");if(c.base_seed!==undefined&&(!Number.isSafeInteger(c.base_seed)||c.base_seed<0))throw Error("Invalid base_seed");const ids=new Set();for(const g of c.groups){if(!g||typeof g.id!=="string"||!g.id||ids.has(g.id)||!modes.includes(g.mode??"multi")||!Array.isArray(g.variants??[]))throw Error("Invalid group");ids.add(g.id);if(g.change_every!==undefined&&(!Number.isSafeInteger(g.change_every)||g.change_every<0))throw Error("Invalid change_every");const vs=new Set();for(const v of g.variants??[]){if(!v||typeof v.id!=="string"||!v.id||vs.has(v.id))throw Error("Invalid variant");vs.add(v.id);for(const k of ["positive","negative"])if(v[k]!==undefined&&typeof v[k]!=="string")throw Error("Invalid prompt");}}return c;}
+    function filename(title){let name=String(title||"prompt-builder").replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").trim().replace(/[. ]+$/g,"");if(/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name))name="_"+name;return name||"prompt-builder";}
+    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const next=validate(JSON.parse(await f.text()));if(!confirm("Replace current configuration?"))return;capture();config=next;node.title=f.name.replace(/\.json$/i,"")||"Prompt Builder";collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
+    function exportJSON(){const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download=filename(node.title)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
     observer=new ResizeObserver(items=>{for(const {target:e} of items){if(e.isConnected&&e.offsetHeight)heights.set(e.dataset.ptKey,e.offsetHeight);}persistUI();});
     const originalType=raw.type, originalCompute=raw.computeSize;
     function hideRaw(hide){
@@ -67,6 +68,10 @@ app.registerExtension({
         for(const [key,label,def] of [["trim","Trim",true],["deduplicate","Dedup",false]]){
             const l=el("label",settings);field(l,config[key]??def,v=>{config[key]=v;save();},"input","checkbox");l.append(label);
         }
+        const seedRow=el("div",fixed);seedRow.className="pt-row";
+        el("span",seedRow,"Base seed");
+        const base=field(seedRow,config.base_seed??0,v=>{config.base_seed=Math.min(Number.MAX_SAFE_INTEGER,v);save();},"input","number");
+        base.min="0";base.max=String(Number.MAX_SAFE_INTEGER);base.style.maxWidth="none";base.title="Stable seed for change_every 0 or >1";
         const body=el("div",root);body.className="pt-body";
         config.groups.forEach((g,i)=>{
             const box=el("section",body), head=el("div",box);head.className="pt-row";
@@ -81,6 +86,13 @@ app.registerExtension({
             button(actions,"↑",()=>move(config.groups,i,-1));button(actions,"↓",()=>move(config.groups,i,1));
             button(actions,"Copy group",()=>{const copy=JSON.parse(JSON.stringify(g));copy.id=uid();copy.name=(g.name??"Group")+" copy";for(const v of copy.variants??[])v.id=uid();config.groups.splice(i+1,0,copy);refresh();});
             button(actions,"Delete group",()=>{if(confirm("Delete group?")){config.groups.splice(i,1);refresh();}});
+            if(g.mode?.startsWith("random_")){
+                const interval=el("div",box);interval.className="pt-row";
+                el("span",interval,"Change every");
+                const every=field(interval,g.change_every??1,v=>{g.change_every=Math.min(Number.MAX_SAFE_INTEGER,v);save();},"input","number");
+                every.min="0";every.title="0 = fixed, 1 = current seed, >1 = generation_index interval";
+                el("span",interval,"0 = fixed");
+            }
             if(g.mode==="random_multi"||g.mode==="random_range"){
                 for(const key of g.mode==="random_multi"?["count"]:["min","max"]){el("span",actions,key);field(actions,g[key]??1,v=>{g[key]=v;if(key==="min"&&v>(g.max??1))g.max=v;if(key==="max"&&v<(g.min??1))g.min=v;save();},"input","number").onchange=()=>render();}
             }

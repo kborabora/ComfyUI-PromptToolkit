@@ -31,3 +31,7 @@ License not yet selected.
 ## 0.0.5
 
 The toolbar stays visible while scrolling. Field heights and collapsed groups are stored in workflow node properties. Import/Export transfers prompt configuration as JSON (not layout).
+
+## Interval selection (0.0.6)
+
+Root base_seed defaults to 0. Random groups accept change_every (default 1). 0 fixes selection using base_seed; 1 preserves original seed behavior; N > 1 uses base_seed and floor(generation_index/N). Connect an incrementing Seed starting at zero to generation_index for N > 1; missing counter raises an error. Export uses the node title, import renames the node from the filename. Base seed is included in JSON.

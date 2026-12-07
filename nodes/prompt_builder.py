@@ -4,14 +4,17 @@ import random
 
 MODES = ("single", "multi", "random_single", "random_multi", "random_range", "free_text")
 
-def build(config, seed, positive_in="", negative_in=""):
+def build(config, seed, positive_in="", negative_in="", generation_index=None):
     if not isinstance(config, dict) or config.get("version") != 1:
         raise ValueError("Expected configuration version 1")
     groups = config.get("groups", [])
     if not isinstance(groups, list):
         raise ValueError("groups must be a list")
     positive, negative = [positive_in], [negative_in]
-    debug = {"seed": seed, "groups": []}
+    base_seed = config.get("base_seed", 0)
+    if type(base_seed) is not int or base_seed < 0:
+        raise ValueError("Invalid base_seed")
+    debug = {"seed": seed, "base_seed": base_seed, "generation_index": generation_index, "groups": []}
     ids = set()
     for group in groups:
         gid = group["id"]
@@ -28,7 +31,20 @@ def build(config, seed, positive_in="", negative_in=""):
         if any(not isinstance(v, str) or not v for v in vids) or len(set(vids)) != len(vids):
             raise ValueError("Variant IDs must be unique nonempty strings")
         pool = [i for i, v in enumerate(variants) if v.get("selected", True)]
-        rng = random.Random(int.from_bytes(hashlib.sha256(json.dumps([seed, gid]).encode()).digest(), "big"))
+        every = group.get("change_every", 1) if mode.startswith("random_") else 1
+        if type(every) is not int or every < 0:
+            raise ValueError("Invalid change_every")
+        bucket = None
+        material = [seed, gid]
+        if every == 0:
+            material = ["fixed", base_seed, gid]
+        elif every > 1:
+            if generation_index is None:
+                raise ValueError(f"Group {gid}: connect generation_index for change_every > 1")
+            bucket = generation_index // every
+            material = ["interval", base_seed, gid, bucket]
+        group_seed = int.from_bytes(hashlib.sha256(json.dumps(material).encode()).digest(), "big")
+        rng = random.Random(group_seed)
         if mode == "free_text":
             chosen = [{"id": "free_text", "positive": group.get("positive", ""), "negative": group.get("negative", "")}]
         else:
@@ -53,7 +69,7 @@ def build(config, seed, positive_in="", negative_in=""):
         for variant in chosen:
             positive.append(variant.get("positive", ""))
             negative.append(variant.get("negative", ""))
-        debug["groups"].append({"id": gid, "name": group.get("name", gid), "mode": mode, "selected": chosen})
+        debug["groups"].append({"id": gid, "name": group.get("name", gid), "mode": mode, "selected": chosen, "change_every": every, "bucket": bucket, "group_seed": str(group_seed)})
     def join(parts):
         result = []
         seen = set()
@@ -74,10 +90,10 @@ DEFAULT_CONFIG = json.dumps({"version": 1, "groups": [{"id": "pose", "name": "Po
 class PromptBuilder:
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"config": ("STRING", {"multiline": True, "default": DEFAULT_CONFIG}), "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff})}, "optional": {"positive_in": ("STRING", {"forceInput": True}), "negative_in": ("STRING", {"forceInput": True})}}
+        return {"required": {"config": ("STRING", {"multiline": True, "default": DEFAULT_CONFIG}), "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff})}, "optional": {"positive_in": ("STRING", {"forceInput": True}), "negative_in": ("STRING", {"forceInput": True}), "generation_index": ("INT", {"forceInput": True, "min": 0, "max": 0xffffffffffffffff})}}
     RETURN_TYPES = ("STRING", "STRING", "STRING")
     RETURN_NAMES = ("positive", "negative", "debug_info")
     FUNCTION = "execute"
     CATEGORY = "PromptToolkit"
-    def execute(self, config, seed, positive_in="", negative_in=""):
-        return build(json.loads(config), seed, positive_in, negative_in)
+    def execute(self, config, seed, positive_in="", negative_in="", generation_index=None):
+        return build(json.loads(config), seed, positive_in, negative_in, generation_index)

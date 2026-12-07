@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.6
+
+- Stateless interval selection with external generation_index and stable base_seed.
+- Export using node title; rename on successful import.
+
+
 ## 0.0.5
 
 - Fixed toolbar, persistent textarea heights and collapse state, JSON file import/export.
