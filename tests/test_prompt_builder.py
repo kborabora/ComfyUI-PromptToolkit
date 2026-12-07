@@ -33,6 +33,18 @@ class PromptBuilderTests(unittest.TestCase):
         g["enabled"] = False
         self.assertEqual(build(config, 0, external_inputs=inputs)[:2], ("A, B", ""))
 
+    def test_invalid_config(self):
+        from nodes.prompt_builder import PromptBuilder
+        for config in ({"version":1,"separator":42}, {"version":1,"groups":[None]}, {"version":1,"groups":[{"id":"x","variants":[{}]}]}):
+            with self.assertRaises(ValueError):
+                build(config, 0)
+        with self.assertRaisesRegex(ValueError, "invalid configuration JSON"):
+            PromptBuilder().execute("not JSON", 0)
+
+    def test_join_rules(self):
+        config = {"version":1,"separator":" / ","deduplicate":True,"groups":[{"id":"a","mode":"multi","variants":[{"id":"1","positive":" A "},{"id":"2","positive":"A"},{"id":"3","positive":"B","selected":False}]}]}
+        self.assertEqual(build(config,0,"X")[:2], ("X / A",""))
+
     def test_intervals(self):
         import json
         groups = [{"id": str(n), "mode": "random_single", "change_every": n,

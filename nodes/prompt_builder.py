@@ -25,6 +25,11 @@ MODES = ("single", "multi", "random_single", "random_multi", "random_range", "fr
 def build(config, seed, positive_in="", negative_in="", generation_index=None, external_inputs=None):
     if not isinstance(config, dict) or config.get("version") != 1:
         raise ValueError("Expected configuration version 1")
+    if not isinstance(config.get("separator", ", "), str):
+        raise ValueError("separator must be a string")
+    for key in ("trim", "deduplicate"):
+        if key in config and type(config[key]) is not bool:
+            raise ValueError(f"{key} must be boolean")
     groups = config.get("groups", [])
     if not isinstance(groups, list):
         raise ValueError("groups must be a list")
@@ -35,7 +40,9 @@ def build(config, seed, positive_in="", negative_in="", generation_index=None, e
     debug = {"seed": seed, "base_seed": base_seed, "generation_index": generation_index, "groups": []}
     ids = set()
     for group in groups:
-        gid = group["id"]
+        if not isinstance(group, dict):
+            raise ValueError("Group must be an object")
+        gid = group.get("id")
         if not isinstance(gid, str) or not gid or gid in ids:
             raise ValueError("Group IDs must be unique nonempty strings")
         ids.add(gid)
@@ -45,7 +52,9 @@ def build(config, seed, positive_in="", negative_in="", generation_index=None, e
         if mode not in MODES:
             raise ValueError(f"Unknown mode: {mode}")
         variants = group.get("variants", [])
-        vids = [v["id"] for v in variants]
+        if not isinstance(variants, list) or any(not isinstance(v, dict) for v in variants):
+            raise ValueError("variants must be a list of objects")
+        vids = [v.get("id") for v in variants]
         if any(not isinstance(v, str) or not v for v in vids) or len(set(vids)) != len(vids):
             raise ValueError("Variant IDs must be unique nonempty strings")
         pool = [i for i, v in enumerate(variants) if v.get("selected", True)]
@@ -117,5 +126,9 @@ class PromptBuilder:
     FUNCTION = "execute"
     CATEGORY = "PromptToolkit"
     def execute(self, config, seed, positive_in="", negative_in="", generation_index=None, **kwargs):
-        result = build(json.loads(config), seed, positive_in, negative_in, generation_index, kwargs)
+        try:
+            parsed = json.loads(config)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Prompt Builder: invalid configuration JSON; check the JSON editor") from exc
+        result = build(parsed, seed, positive_in, negative_in, generation_index, kwargs)
         return {"ui": {"prompt_toolkit": list(result)}, "result": result}

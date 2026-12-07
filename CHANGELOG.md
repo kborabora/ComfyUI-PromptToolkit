@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.10
+
+- Harden configuration validation and JSON errors.
+- Prune deleted editor metadata and improve clipboard fallback.
+- Expand regression tests.
+
+
 ## 0.0.9
 
 - Remove unintended config input socket and reject connections to it.
