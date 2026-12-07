@@ -44,6 +44,7 @@ app.registerExtension({
     function hideRaw(hide){
         raw.type=hide?"hidden":originalType;
         raw.hidden=hide;
+        if(hide)removeConfigInput();
         raw.computeSize=hide?()=>[0,-4]:originalCompute;
         if(raw.element)raw.element.style.display=hide?"none":"";
     }
@@ -51,7 +52,9 @@ app.registerExtension({
     function externalKey(g,side){return "pt_ext_"+Array.from(new TextEncoder().encode(g.id),b=>b.toString(16).padStart(2,"0")).join("")+"_"+side;}
     function desiredInputs(c){const desired=new Map();for(const g of c.groups){if(g.mode==="external")for(const side of ["positive","negative"])desired.set(externalKey(g,side),(g.name??g.id)+" ("+side+")");}return desired;}
     function linkedRemoved(c){const desired=desiredInputs(c);return (node.inputs??[]).filter(s=>s.name.startsWith("pt_ext_")&&!desired.has(s.name)&&s.link!=null).length;}
-    function syncExternalInputs(){const desired=desiredInputs(config);let added=false;for(let i=(node.inputs??[]).length-1;i>=0;i--){const s=node.inputs[i];if(s.name.startsWith("pt_ext_")&&!desired.has(s.name))node.removeInput(i);}
+    function removeConfigInput(){for(let i=(node.inputs??[]).length-1;i>=0;i--){if(node.inputs[i].name==="config")node.removeInput(i);}}
+    const connectInput=node.onConnectInput;node.onConnectInput=function(slot,...args){if(node.inputs?.[slot]?.name==="config")return false;return connectInput?.call(this,slot,...args);};
+    function syncExternalInputs(){removeConfigInput();const desired=desiredInputs(config);let added=false;for(let i=(node.inputs??[]).length-1;i>=0;i--){const s=node.inputs[i];if(s.name.startsWith("pt_ext_")&&!desired.has(s.name))node.removeInput(i);}
         for(const [name,label] of desired){let slot=node.inputs?.find(s=>s.name===name);if(!slot){node.addInput(name,"STRING");slot=node.inputs.find(s=>s.name===name);added=true;}slot.label=label;}
         if(added){const size=node.computeSize();node.setSize([Math.max(node.size[0],size[0]),Math.max(node.size[1],size[1])]);}node.setDirtyCanvas(true,true);}
     function paintConnections(){for(const e of root.querySelectorAll("[data-pt-input]")){const slot=node.inputs?.find(s=>s.name===e.dataset.ptInput);e.textContent=slot?.link!=null?"Connected":"Not connected";e.classList.toggle("pt-connected",slot?.link!=null);}}

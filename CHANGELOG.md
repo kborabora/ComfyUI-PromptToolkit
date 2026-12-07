@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.9
+
+- Remove unintended config input socket and reject connections to it.
+
+
 ## 0.0.8
 
 - External groups with dynamic positive and negative STRING inputs.
