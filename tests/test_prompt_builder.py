@@ -18,6 +18,21 @@ class PromptBuilderTests(unittest.TestCase):
         group["enabled"] = False
         self.assertEqual(build(config, 0)[:2], ("", ""))
 
+    def test_external(self):
+        from nodes.prompt_builder import external_key, PromptBuilder
+        import json
+        g = {"id": "scene-ü", "mode": "external"}
+        config = {"version": 1, "groups": [{"id":"a","mode":"free_text","positive":"A"}, g, {"id":"b","mode":"free_text","positive":"B"}]}
+        inputs = {external_key(g["id"], "positive"): "X", external_key(g["id"], "negative"): "Y"}
+        self.assertEqual(build(config, 0, external_inputs=inputs)[:2], ("A, X, B", "Y"))
+        self.assertEqual(build(config, 0)[:2], ("A, B", ""))
+        self.assertEqual(PromptBuilder().execute(json.dumps(config), 0, **inputs)["result"][:2], ("A, X, B", "Y"))
+        optional = PromptBuilder.INPUT_TYPES()["optional"]
+        self.assertIn("positive_in", optional)
+        self.assertIn(next(iter(inputs)), optional)
+        g["enabled"] = False
+        self.assertEqual(build(config, 0, external_inputs=inputs)[:2], ("A, B", ""))
+
     def test_intervals(self):
         import json
         groups = [{"id": str(n), "mode": "random_single", "change_every": n,

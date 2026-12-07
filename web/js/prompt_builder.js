@@ -1,6 +1,6 @@
 import { app } from "../../../scripts/app.js";
 
-const modes = ["single","multi","random_single","random_multi","random_range","free_text"];
+const modes = ["single","multi","random_single","random_multi","random_range","free_text","external"];
 const uid = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)+Math.random().toString(36).slice(2);
 const variant = () => ({id:uid(),positive:"",negative:"",selected:true});
 const group = () => ({id:uid(),name:"New group",enabled:true,mode:"multi",variants:[variant()]});
@@ -35,7 +35,7 @@ app.registerExtension({
     function area(p,value,fn,key,negative=false){const e=field(p,value,fn,"textarea");e.dataset.ptKey=key;e.placeholder=negative?"Negative":"Positive";if(negative)e.classList.add("pt-negative");const h=heights.get(key);if(h)e.style.height=h+"px";else {e.style.height="28px";e.style.height=Math.min(240,Math.max(28,e.scrollHeight+2))+"px";}observer?.observe(e);return e;}
     function validate(c){if(!c||c.version!==1||!Array.isArray(c.groups))throw Error("Invalid configuration");if(c.base_seed!==undefined&&(!Number.isSafeInteger(c.base_seed)||c.base_seed<0))throw Error("Invalid base_seed");const ids=new Set();for(const g of c.groups){if(!g||typeof g.id!=="string"||!g.id||ids.has(g.id)||!modes.includes(g.mode??"multi")||!Array.isArray(g.variants??[]))throw Error("Invalid group");ids.add(g.id);if(g.change_every!==undefined&&(!Number.isSafeInteger(g.change_every)||g.change_every<0))throw Error("Invalid change_every");const vs=new Set();for(const v of g.variants??[]){if(!v||typeof v.id!=="string"||!v.id||vs.has(v.id))throw Error("Invalid variant");vs.add(v.id);for(const k of ["positive","negative"])if(v[k]!==undefined&&typeof v[k]!=="string")throw Error("Invalid prompt");}}return c;}
     function filename(title){let name=String(title||"prompt-builder").replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").trim().replace(/[. ]+$/g,"");if(/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name))name="_"+name;return name||"prompt-builder";}
-    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const data=JSON.parse(await f.text());if(data?.kind==="prompt_toolkit_group"){const next=validate({version:data.version,groups:[data.group]}).groups[0];next.id=uid();for(const v of next.variants??[])v.id=uid();config.groups.push(next);refresh();return;}const next=validate(data);if(!confirm("Replace current configuration?"))return;capture();config=next;last=null;node.title=f.name.replace(/\.json$/i,"")||"Prompt Builder";collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
+    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const data=JSON.parse(await f.text());if(data?.kind==="prompt_toolkit_group"){const next=validate({version:data.version,groups:[data.group]}).groups[0];next.id=uid();for(const v of next.variants??[])v.id=uid();config.groups.push(next);refresh();return;}const next=validate(data);const links=linkedRemoved(next);if(!confirm("Replace current configuration?"+(links?" This will disconnect "+links+" external link(s).":"")))return;capture();config=next;last=null;node.title=f.name.replace(/\.json$/i,"")||"Prompt Builder";collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
     function downloadJSON(data,title){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download=filename(title)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
     function exportJSON(){downloadJSON(config,node.title);}
     function exportGroup(g){downloadJSON({version:1,kind:"prompt_toolkit_group",group:g},g.name??g.id);}
@@ -48,7 +48,15 @@ app.registerExtension({
         if(raw.element)raw.element.style.display=hide?"none":"";
     }
     function load(){config=validate(JSON.parse(raw.value));}
-    function save(){raw.value=JSON.stringify(config);raw.callback?.(raw.value);node.setDirtyCanvas(true,true);}
+    function externalKey(g,side){return "pt_ext_"+Array.from(new TextEncoder().encode(g.id),b=>b.toString(16).padStart(2,"0")).join("")+"_"+side;}
+    function desiredInputs(c){const desired=new Map();for(const g of c.groups){if(g.mode==="external")for(const side of ["positive","negative"])desired.set(externalKey(g,side),(g.name??g.id)+" ("+side+")");}return desired;}
+    function linkedRemoved(c){const desired=desiredInputs(c);return (node.inputs??[]).filter(s=>s.name.startsWith("pt_ext_")&&!desired.has(s.name)&&s.link!=null).length;}
+    function syncExternalInputs(){const desired=desiredInputs(config);let added=false;for(let i=(node.inputs??[]).length-1;i>=0;i--){const s=node.inputs[i];if(s.name.startsWith("pt_ext_")&&!desired.has(s.name))node.removeInput(i);}
+        for(const [name,label] of desired){let slot=node.inputs?.find(s=>s.name===name);if(!slot){node.addInput(name,"STRING");slot=node.inputs.find(s=>s.name===name);added=true;}slot.label=label;}
+        if(added){const size=node.computeSize();node.setSize([Math.max(node.size[0],size[0]),Math.max(node.size[1],size[1])]);}node.setDirtyCanvas(true,true);}
+    function paintConnections(){for(const e of root.querySelectorAll("[data-pt-input]")){const slot=node.inputs?.find(s=>s.name===e.dataset.ptInput);e.textContent=slot?.link!=null?"Connected":"Not connected";e.classList.toggle("pt-connected",slot?.link!=null);}}
+    const connections=node.onConnectionsChange;node.onConnectionsChange=function(...args){const result=connections?.apply(this,args);queueMicrotask(paintConnections);return result;};
+    function save(){syncExternalInputs();raw.value=JSON.stringify(config);raw.callback?.(raw.value);node.setDirtyCanvas(true,true);}
     function button(p,t,fn,title=t){const b=el("button",p,t);b.type="button";b.title=title;b.onclick=fn;return b;}
     function field(p,value,fn,tag="input",type="text"){
         const e=el(tag,p);if(tag==="input")e.type=type;
@@ -64,7 +72,7 @@ app.registerExtension({
         root.replaceChildren();
         const fixed=el("div",root);fixed.className="pt-fixed";
         const toolbar=el("div",fixed);toolbar.className="pt-row";
-        button(toolbar,rawMode?"Visual editor":"JSON",()=>{if(rawMode){try{load();}catch(e){alert(e.message);return;}}rawMode=!rawMode;hideRaw(!rawMode);render();});
+        button(toolbar,rawMode?"Visual editor":"JSON",()=>{if(rawMode){try{const next=validate(JSON.parse(raw.value));const links=linkedRemoved(next);if(links&&!confirm("Remove "+links+" external link(s)?"))return;config=next;syncExternalInputs();}catch(e){alert(e.message);return;}}rawMode=!rawMode;hideRaw(!rawMode);render();});
         if(rawMode)return;
         button(toolbar,"Import",importJSON);button(toolbar,"Export",exportJSON);
         button(toolbar,"+ Group",()=>{config.groups.push(group());refresh();});
@@ -86,7 +94,7 @@ app.registerExtension({
             field(head,g.enabled!==false,v=>{g.enabled=v;refresh();},"input","checkbox");
             field(head,g.name??g.id,v=>{g.name=v;save();});
             const select=el("select",head);for(const m of modes){const o=el("option",select,m);o.value=m;}select.value=g.mode??"multi";
-            select.onchange=()=>{g.mode=select.value;if(g.mode==="single"){let found=false;for(const v of g.variants??[]){v.selected=v.selected!==false&&!found;if(v.selected)found=true;}}refresh();};
+            select.onchange=()=>{if(g.mode==="external"&&select.value!=="external"){const links=(node.inputs??[]).filter(s=>["positive","negative"].some(side=>s.name===externalKey(g,side))&&s.link!=null).length;if(links&&!confirm("Change group mode? This will remove 2 inputs and disconnect "+links+" link(s).")){select.value=g.mode;return;}}g.mode=select.value;if(g.mode==="single"){let found=false;for(const v of g.variants??[]){v.selected=v.selected!==false&&!found;if(v.selected)found=true;}}refresh();};
             el("span",head,String((g.variants??[]).filter(v=>v.selected!==false).length));
             if(collapsed.has(g.id))return;
             const actions=el("div",box);actions.className="pt-row";
@@ -104,6 +112,7 @@ app.registerExtension({
             if(g.mode==="random_multi"||g.mode==="random_range"){
                 for(const key of g.mode==="random_multi"?["count"]:["min","max"]){el("span",actions,key);field(actions,g[key]??1,v=>{g[key]=v;if(key==="min"&&v>(g.max??1))g.max=v;if(key==="max"&&v<(g.min??1))g.min=v;save();},"input","number").onchange=()=>render();}
             }
+            if(g.mode==="external"){for(const side of ["positive","negative"]){const line=el("div",box);line.className="pt-row";el("span",line,side==="positive"?"Positive input":"Negative input");const status=el("span",line);status.dataset.ptInput=externalKey(g,side);}return;}
             if(g.mode==="free_text"){
                 area(box,g.positive,v=>{g.positive=v;save();},JSON.stringify([g.id,"free","positive"])).dataset.ptResult=JSON.stringify([g.id,"free_text"]);
                 area(box,g.negative,v=>{g.negative=v;save();},JSON.stringify([g.id,"free","negative"]),true);return;
@@ -122,10 +131,10 @@ app.registerExtension({
             });
             button(box,"+ Variant",()=>{const v=variant();if(g.mode==="single"&&g.variants.some(x=>x.selected!==false))v.selected=false;g.variants.push(v);refresh();});
         });
-        body.scrollTop=scrollTop;persistUI();paintResult();
+        body.scrollTop=scrollTop;persistUI();paintResult();paintConnections();
     }
     node.addDOMWidget("prompt_editor","pt-editor",root,{serialize:false,hideOnZoom:true});
-    function restore(){try{const ui=node.properties?.promptToolkitUI??{};collapsed.clear();negatives.clear();heights.clear();for(const id of ui.collapsed??[])collapsed.add(id);for(const id of ui.negatives??[])negatives.add(id);for(const [key,h] of Object.entries(ui.heights??{}))if(Number.isFinite(h)&&h>=28)heights.set(key,h);root.replaceChildren();load();hideRaw(true);rawMode=false;render();}catch(e){rawMode=true;hideRaw(false);render();console.warn("[PromptToolkit]",e);}}
+    function restore(){try{const ui=node.properties?.promptToolkitUI??{};collapsed.clear();negatives.clear();heights.clear();for(const id of ui.collapsed??[])collapsed.add(id);for(const id of ui.negatives??[])negatives.add(id);for(const [key,h] of Object.entries(ui.heights??{}))if(Number.isFinite(h)&&h>=28)heights.set(key,h);root.replaceChildren();load();syncExternalInputs();hideRaw(true);rawMode=false;render();}catch(e){rawMode=true;hideRaw(false);render();console.warn("[PromptToolkit]",e);}}
     const removed=node.onRemoved;node.onRemoved=function(...args){observer.disconnect();return removed?.apply(this,args);};
     const previous=node.onConfigure;
     node.onConfigure=function(...args){const result=previous?.apply(this,args);queueMicrotask(restore);return result;};

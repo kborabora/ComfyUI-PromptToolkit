@@ -15,3 +15,7 @@ Root base_seed defaults to 0. Random groups accept change_every (default 1). 0 f
 ## 0.0.7
 
 Preview displays the last execution received by the frontend, not a prediction. Group exports use {version: 1, kind: "prompt_toolkit_group", group: {...}}. Import appends a group with fresh IDs; the destination base_seed applies. Preview is transient and does not modify prompt configuration.
+
+## External groups (0.0.8)
+
+Mode `external` inserts optional positive and negative STRING inputs at the group position. Input keys use UTF-8 hex encoded group IDs, with visible labels based on group names. Disabled groups ignore text but retain links. Switching away removes sockets; existing variants remain in configuration. Imported individual groups receive fresh IDs. Full imports preserve links only for matching external group IDs. Unconnected inputs are empty.

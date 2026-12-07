@@ -1,10 +1,28 @@
 import hashlib
 import json
 import random
+import re
 
-MODES = ("single", "multi", "random_single", "random_multi", "random_range", "free_text")
+class ExternalInputs(dict):
+    def __contains__(self, key):
+        return super().__contains__(key) or (isinstance(key, str) and re.fullmatch(r"pt_ext_[0-9a-f]+_(positive|negative)", key) is not None)
 
-def build(config, seed, positive_in="", negative_in="", generation_index=None):
+    def __getitem__(self, key):
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        if key in self:
+            return ("STRING", {"forceInput": True})
+        raise KeyError(key)
+
+    def get(self, key, default=None):
+        return self[key] if key in self else default
+
+def external_key(gid, side):
+    return "pt_ext_" + gid.encode("utf-8").hex() + "_" + side
+
+MODES = ("single", "multi", "random_single", "random_multi", "random_range", "free_text", "external")
+
+def build(config, seed, positive_in="", negative_in="", generation_index=None, external_inputs=None):
     if not isinstance(config, dict) or config.get("version") != 1:
         raise ValueError("Expected configuration version 1")
     groups = config.get("groups", [])
@@ -45,7 +63,10 @@ def build(config, seed, positive_in="", negative_in="", generation_index=None):
             material = ["interval", base_seed, gid, bucket]
         group_seed = int.from_bytes(hashlib.sha256(json.dumps(material).encode()).digest(), "big")
         rng = random.Random(group_seed)
-        if mode == "free_text":
+        if mode == "external":
+            inputs = external_inputs or {}
+            chosen = [{"id": "external", **{side: inputs.get(external_key(gid, side), "") for side in ("positive", "negative")}}]
+        elif mode == "free_text":
             chosen = [{"id": "free_text", "positive": group.get("positive", ""), "negative": group.get("negative", "")}]
         else:
             if mode == "single":
@@ -90,11 +111,11 @@ DEFAULT_CONFIG = json.dumps({"version": 1, "groups": [{"id": "pose", "name": "Po
 class PromptBuilder:
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"config": ("STRING", {"multiline": True, "default": DEFAULT_CONFIG}), "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff})}, "optional": {"positive_in": ("STRING", {"forceInput": True}), "negative_in": ("STRING", {"forceInput": True}), "generation_index": ("INT", {"forceInput": True, "min": 0, "max": 0xffffffffffffffff})}}
+        return {"required": {"config": ("STRING", {"multiline": True, "default": DEFAULT_CONFIG}), "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff})}, "optional": ExternalInputs({"positive_in": ("STRING", {"forceInput": True}), "negative_in": ("STRING", {"forceInput": True}), "generation_index": ("INT", {"forceInput": True, "min": 0, "max": 0xffffffffffffffff})})}
     RETURN_TYPES = ("STRING", "STRING", "STRING")
     RETURN_NAMES = ("positive", "negative", "debug_info")
     FUNCTION = "execute"
     CATEGORY = "PromptToolkit"
-    def execute(self, config, seed, positive_in="", negative_in="", generation_index=None):
-        result = build(json.loads(config), seed, positive_in, negative_in, generation_index)
+    def execute(self, config, seed, positive_in="", negative_in="", generation_index=None, **kwargs):
+        result = build(json.loads(config), seed, positive_in, negative_in, generation_index, kwargs)
         return {"ui": {"prompt_toolkit": list(result)}, "result": result}

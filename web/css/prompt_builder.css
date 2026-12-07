@@ -22,3 +22,6 @@
 .pt-builder .pt-preview-status{font-size:11px;opacity:.8}
 .pt-builder .pt-active{border-color:#57aa76}
 .pt-builder .pt-row{flex-wrap:wrap}
+
+.pt-builder [data-pt-input]{margin-left:auto;opacity:.75}
+.pt-builder .pt-connected{color:#57aa76;opacity:1}

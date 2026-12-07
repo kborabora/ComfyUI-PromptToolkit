@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.8
+
+- External groups with dynamic positive and negative STRING inputs.
+- Stable socket identities, connection status and confirmation before removing linked inputs.
+
+
 ## 0.0.7
 
 - Last execution preview and selected variant highlighting.
