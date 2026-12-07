@@ -1,7 +1,10 @@
 # Changelog
 
-## 0.0.1 (development)
+## 0.0.2 (development)
 
-- Register a text passthrough smoke-test node.
-- Separate Python node implementation from registration.
-- Register a frontend smoke-test extension.
+- Add Dynamic String Join with expandable STRING inputs and separator presets.
+- Add trim, empty filtering and exact deduplication.
+
+## 0.0.1
+
+- Python and frontend smoke-test node.

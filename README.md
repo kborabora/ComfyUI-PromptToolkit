@@ -2,23 +2,16 @@
 
 Modular prompt builder and dynamic string utilities for ComfyUI.
 
-Early development (0.0.1). No additional Python dependencies.
+Development version 0.0.2. No additional Python dependencies.
 
-## Installation
+Clone into ComfyUI/custom_nodes, restart ComfyUI and refresh the browser.
+Update with git pull.
 
-From ComfyUI/custom_nodes:
+## Dynamic String Join
 
-```sh
-git clone https://github.com/kborabora/ComfyUI-PromptToolkit.git
-```
-
-Restart ComfyUI. Add **Prompt Toolkit Test** from the PromptToolkit category.
-A title ending in **[JS OK]** on a newly added node confirms the frontend hook ran.
-Connect its output to a text display node to verify execution.
-
-## Update
-
-Run `git pull` inside the cloned repository, restart ComfyUI and refresh the browser.
+Connect STRING outputs to text_1, text_2, etc. A spare input is added automatically.
+Inputs are joined in numeric order. Select a separator preset or Custom.
+Trim, ignore_empty and deduplicate control processing. Interior disconnected slots are retained to preserve link indices.
 
 ## Roadmap
 
