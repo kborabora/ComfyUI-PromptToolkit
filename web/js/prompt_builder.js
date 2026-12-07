@@ -23,7 +23,10 @@ app.registerExtension({
     if(!raw || !node.addDOMWidget)return;
     const root=el("div");root.className="pt-builder";
     const collapsed=new Set(), negatives=new Set();
-    let config, rawMode=false;
+    let config, rawMode=false, last=null, preview=false, tab=0;
+    const tabs=["Positive","Negative","Debug"];
+    function paintResult(){const selected=new Map((last?.debug?.groups??[]).map(g=>[g.id,new Set(g.selected.map(v=>v.id))]));for(const e of root.querySelectorAll("[data-pt-result]")){const [g,v]=JSON.parse(e.dataset.ptResult);e.classList.toggle("pt-used",selected.get(g)?.has(v)??false);}const out=root.querySelector(".pt-preview-output");if(out)out.value=last?.values[tab]??"No execution yet";const status=root.querySelector(".pt-preview-status");if(status)status.textContent=last?"Last execution (may differ from current settings)":"No execution yet";}
+    const executed=node.onExecuted;node.onExecuted=function(message){const result=executed?.apply(this,arguments);const values=message?.prompt_toolkit;if(Array.isArray(values)&&values.length===3){try{last={values,debug:JSON.parse(values[2])};paintResult();}catch(e){console.warn("[PromptToolkit]",e);}}return result;};
     const heights=new Map();
     let scrollTop=0;
     let observer;
@@ -32,8 +35,10 @@ app.registerExtension({
     function area(p,value,fn,key,negative=false){const e=field(p,value,fn,"textarea");e.dataset.ptKey=key;e.placeholder=negative?"Negative":"Positive";if(negative)e.classList.add("pt-negative");const h=heights.get(key);if(h)e.style.height=h+"px";else {e.style.height="28px";e.style.height=Math.min(240,Math.max(28,e.scrollHeight+2))+"px";}observer?.observe(e);return e;}
     function validate(c){if(!c||c.version!==1||!Array.isArray(c.groups))throw Error("Invalid configuration");if(c.base_seed!==undefined&&(!Number.isSafeInteger(c.base_seed)||c.base_seed<0))throw Error("Invalid base_seed");const ids=new Set();for(const g of c.groups){if(!g||typeof g.id!=="string"||!g.id||ids.has(g.id)||!modes.includes(g.mode??"multi")||!Array.isArray(g.variants??[]))throw Error("Invalid group");ids.add(g.id);if(g.change_every!==undefined&&(!Number.isSafeInteger(g.change_every)||g.change_every<0))throw Error("Invalid change_every");const vs=new Set();for(const v of g.variants??[]){if(!v||typeof v.id!=="string"||!v.id||vs.has(v.id))throw Error("Invalid variant");vs.add(v.id);for(const k of ["positive","negative"])if(v[k]!==undefined&&typeof v[k]!=="string")throw Error("Invalid prompt");}}return c;}
     function filename(title){let name=String(title||"prompt-builder").replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").trim().replace(/[. ]+$/g,"");if(/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name))name="_"+name;return name||"prompt-builder";}
-    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const next=validate(JSON.parse(await f.text()));if(!confirm("Replace current configuration?"))return;capture();config=next;node.title=f.name.replace(/\.json$/i,"")||"Prompt Builder";collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
-    function exportJSON(){const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download=filename(node.title)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const data=JSON.parse(await f.text());if(data?.kind==="prompt_toolkit_group"){const next=validate({version:data.version,groups:[data.group]}).groups[0];next.id=uid();for(const v of next.variants??[])v.id=uid();config.groups.push(next);refresh();return;}const next=validate(data);if(!confirm("Replace current configuration?"))return;capture();config=next;last=null;node.title=f.name.replace(/\.json$/i,"")||"Prompt Builder";collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
+    function downloadJSON(data,title){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download=filename(title)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    function exportJSON(){downloadJSON(config,node.title);}
+    function exportGroup(g){downloadJSON({version:1,kind:"prompt_toolkit_group",group:g},g.name??g.id);}
     observer=new ResizeObserver(items=>{for(const {target:e} of items){if(e.isConnected&&e.offsetHeight)heights.set(e.dataset.ptKey,e.offsetHeight);}persistUI();});
     const originalType=raw.type, originalCompute=raw.computeSize;
     function hideRaw(hide){
@@ -63,6 +68,8 @@ app.registerExtension({
         if(rawMode)return;
         button(toolbar,"Import",importJSON);button(toolbar,"Export",exportJSON);
         button(toolbar,"+ Group",()=>{config.groups.push(group());refresh();});
+        button(toolbar,"Preview",()=>{preview=!preview;render();});
+        if(preview){const panel=el("div",fixed);panel.className="pt-preview";const bar=el("div",panel);bar.className="pt-row";for(let i=0;i<tabs.length;i++){const b=button(bar,tabs[i],()=>{tab=i;render();});b.classList.toggle("pt-active",i===tab);}button(bar,"Copy",async()=>{if(!last)return;try{await navigator.clipboard.writeText(last.values[tab]);}catch(e){const out=panel.querySelector("textarea");out.focus();out.select();}});const status=el("div",panel);status.className="pt-preview-status";const out=el("textarea",panel);out.className="pt-preview-output";out.readOnly=true;}
         const settings=el("div",fixed);settings.className="pt-row";
         el("span",settings,"Separator");field(settings,config.separator??", ",v=>{config.separator=v;save();});
         for(const [key,label,def] of [["trim","Trim",true],["deduplicate","Dedup",false]]){
@@ -85,6 +92,7 @@ app.registerExtension({
             const actions=el("div",box);actions.className="pt-row";
             button(actions,"↑",()=>move(config.groups,i,-1));button(actions,"↓",()=>move(config.groups,i,1));
             button(actions,"Copy group",()=>{const copy=JSON.parse(JSON.stringify(g));copy.id=uid();copy.name=(g.name??"Group")+" copy";for(const v of copy.variants??[])v.id=uid();config.groups.splice(i+1,0,copy);refresh();});
+            button(actions,"Export group",()=>exportGroup(g));
             button(actions,"Delete group",()=>{if(confirm("Delete group?")){config.groups.splice(i,1);refresh();}});
             if(g.mode?.startsWith("random_")){
                 const interval=el("div",box);interval.className="pt-row";
@@ -97,14 +105,14 @@ app.registerExtension({
                 for(const key of g.mode==="random_multi"?["count"]:["min","max"]){el("span",actions,key);field(actions,g[key]??1,v=>{g[key]=v;if(key==="min"&&v>(g.max??1))g.max=v;if(key==="max"&&v<(g.min??1))g.min=v;save();},"input","number").onchange=()=>render();}
             }
             if(g.mode==="free_text"){
-                area(box,g.positive,v=>{g.positive=v;save();},JSON.stringify([g.id,"free","positive"]));
+                area(box,g.positive,v=>{g.positive=v;save();},JSON.stringify([g.id,"free","positive"])).dataset.ptResult=JSON.stringify([g.id,"free_text"]);
                 area(box,g.negative,v=>{g.negative=v;save();},JSON.stringify([g.id,"free","negative"]),true);return;
             }
             g.variants??=[];
             g.variants.forEach((v,j)=>{
                 const row=el("div",box);row.className="pt-row";
                 field(row,v.selected!==false,on=>{if(on&&g.mode==="single")for(const other of g.variants)other.selected=false;v.selected=on;refresh();},"input","checkbox");
-                area(row,v.positive,t=>{v.positive=t;save();},JSON.stringify([g.id,v.id,"positive"]));
+                area(row,v.positive,t=>{v.positive=t;save();},JSON.stringify([g.id,v.id,"positive"])).dataset.ptResult=JSON.stringify([g.id,v.id]);
                 const neg=button(row,"−",()=>{negatives.has(v.id)?negatives.delete(v.id):negatives.add(v.id);render();},"Negative prompt");
                 neg.classList.toggle("pt-filled",!!v.negative);
                 button(row,"↑",()=>move(g.variants,j,-1));button(row,"↓",()=>move(g.variants,j,1));
@@ -114,7 +122,7 @@ app.registerExtension({
             });
             button(box,"+ Variant",()=>{const v=variant();if(g.mode==="single"&&g.variants.some(x=>x.selected!==false))v.selected=false;g.variants.push(v);refresh();});
         });
-        body.scrollTop=scrollTop;persistUI();
+        body.scrollTop=scrollTop;persistUI();paintResult();
     }
     node.addDOMWidget("prompt_editor","pt-editor",root,{serialize:false,hideOnZoom:true});
     function restore(){try{const ui=node.properties?.promptToolkitUI??{};collapsed.clear();negatives.clear();heights.clear();for(const id of ui.collapsed??[])collapsed.add(id);for(const id of ui.negatives??[])negatives.add(id);for(const [key,h] of Object.entries(ui.heights??{}))if(Number.isFinite(h)&&h>=28)heights.set(key,h);root.replaceChildren();load();hideRaw(true);rawMode=false;render();}catch(e){rawMode=true;hideRaw(false);render();console.warn("[PromptToolkit]",e);}}

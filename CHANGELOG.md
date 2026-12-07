@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.7
+
+- Last execution preview and selected variant highlighting.
+- Individual group JSON export and append import with fresh IDs.
+
+
 ## 0.0.6
 
 - Stateless interval selection with external generation_index and stable base_seed.

@@ -96,4 +96,5 @@ class PromptBuilder:
     FUNCTION = "execute"
     CATEGORY = "PromptToolkit"
     def execute(self, config, seed, positive_in="", negative_in="", generation_index=None):
-        return build(json.loads(config), seed, positive_in, negative_in, generation_index)
+        result = build(json.loads(config), seed, positive_in, negative_in, generation_index)
+        return {"ui": {"prompt_toolkit": list(result)}, "result": result}

@@ -11,3 +11,7 @@ change_every is deferred. JSON widget is temporary.
 ## Interval selection (0.0.6)
 
 Root base_seed defaults to 0. Random groups accept change_every (default 1). 0 fixes selection using base_seed; 1 preserves original seed behavior; N > 1 uses base_seed and floor(generation_index/N). Connect an incrementing Seed starting at zero to generation_index for N > 1; missing counter raises an error. Export uses the node title, import renames the node from the filename. Base seed is included in JSON.
+
+## 0.0.7
+
+Preview displays the last execution received by the frontend, not a prediction. Group exports use {version: 1, kind: "prompt_toolkit_group", group: {...}}. Import appends a group with fresh IDs; the destination base_seed applies. Preview is transient and does not modify prompt configuration.
