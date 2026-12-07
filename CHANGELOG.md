@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.0.2 (development)
+## 0.0.3 (development)
 
-- Add Dynamic String Join with expandable STRING inputs and separator presets.
-- Add trim, empty filtering and exact deduplication.
+- Add Prompt Builder core, versioned JSON configuration, seeded selection and debug output.
+- Add initial unit tests.
+
+## 0.0.2
+
+- Dynamic String Join with expandable inputs and separator presets.
 
 ## 0.0.1
 
