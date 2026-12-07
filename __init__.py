@@ -1,30 +1,10 @@
-"""ComfyUI-PromptToolkit: initial smoke-test node."""
+"""ComfyUI-PromptToolkit."""
+from .nodes.smoke_test import PromptToolkitTest
 
 __version__ = "0.0.1"
+WEB_DIRECTORY = "./web"
 
+NODE_CLASS_MAPPINGS = {"PromptToolkitTest": PromptToolkitTest}
+NODE_DISPLAY_NAME_MAPPINGS = {"PromptToolkitTest": "Prompt Toolkit Test"}
 
-class PromptToolkitTest:
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "text": ("STRING", {"default": "Hello from PromptToolkit!", "multiline": True}),
-            }
-        }
-
-    RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("text",)
-    FUNCTION = "execute"
-    CATEGORY = "PromptToolkit"
-
-    def execute(self, text):
-        return (text,)
-
-
-NODE_CLASS_MAPPINGS = {
-    "PromptToolkitTest": PromptToolkitTest,
-}
-
-NODE_DISPLAY_NAME_MAPPINGS = {
-    "PromptToolkitTest": "Prompt Toolkit Test",
-}
+__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
