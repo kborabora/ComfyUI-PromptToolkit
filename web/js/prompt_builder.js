@@ -24,6 +24,16 @@ app.registerExtension({
     const root=el("div");root.className="pt-builder";
     const collapsed=new Set(), negatives=new Set();
     let config, rawMode=false;
+    const heights=new Map();
+    let scrollTop=0;
+    let observer;
+    function persistUI(){node.properties??={};node.properties.promptToolkitUI={collapsed:[...collapsed],negatives:[...negatives],heights:Object.fromEntries(heights)};}
+    function capture(){for(const e of root.querySelectorAll("textarea[data-pt-key]")){if(e.offsetHeight)heights.set(e.dataset.ptKey,e.offsetHeight);}persistUI();}
+    function area(p,value,fn,key,negative=false){const e=field(p,value,fn,"textarea");e.dataset.ptKey=key;e.placeholder=negative?"Negative":"Positive";if(negative)e.classList.add("pt-negative");const h=heights.get(key);if(h)e.style.height=h+"px";else {e.style.height="28px";e.style.height=Math.min(240,Math.max(28,e.scrollHeight+2))+"px";}observer?.observe(e);return e;}
+    function validate(c){if(!c||c.version!==1||!Array.isArray(c.groups))throw Error("Invalid configuration");const ids=new Set();for(const g of c.groups){if(!g||typeof g.id!=="string"||!g.id||ids.has(g.id)||!modes.includes(g.mode??"multi")||!Array.isArray(g.variants??[]))throw Error("Invalid group");ids.add(g.id);const vs=new Set();for(const v of g.variants??[]){if(!v||typeof v.id!=="string"||!v.id||vs.has(v.id))throw Error("Invalid variant");vs.add(v.id);for(const k of ["positive","negative"])if(v[k]!==undefined&&typeof v[k]!=="string")throw Error("Invalid prompt");}}return c;}
+    function importJSON(){const input=el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const f=input.files[0];if(!f)return;const next=validate(JSON.parse(await f.text()));if(!confirm("Replace current configuration?"))return;capture();config=next;collapsed.clear();negatives.clear();heights.clear();root.replaceChildren();refresh();}catch(e){alert(e.message);}};input.click();}
+    function exportJSON(){const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download="prompt-builder.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    observer=new ResizeObserver(items=>{for(const {target:e} of items){if(e.isConnected&&e.offsetHeight)heights.set(e.dataset.ptKey,e.offsetHeight);}persistUI();});
     const originalType=raw.type, originalCompute=raw.computeSize;
     function hideRaw(hide){
         raw.type=hide?"hidden":originalType;
@@ -31,7 +41,7 @@ app.registerExtension({
         raw.computeSize=hide?()=>[0,-4]:originalCompute;
         if(raw.element)raw.element.style.display=hide?"none":"";
     }
-    function load(){config=JSON.parse(raw.value);if(config.version!==1||!Array.isArray(config.groups))throw Error("Invalid configuration");}
+    function load(){config=validate(JSON.parse(raw.value));}
     function save(){raw.value=JSON.stringify(config);raw.callback?.(raw.value);node.setDirtyCanvas(true,true);}
     function button(p,t,fn,title=t){const b=el("button",p,t);b.type="button";b.title=title;b.onclick=fn;return b;}
     function field(p,value,fn,tag="input",type="text"){
@@ -43,18 +53,23 @@ app.registerExtension({
     function move(a,i,d){if(i+d<0||i+d>=a.length)return;[a[i],a[i+d]]=[a[i+d],a[i]];refresh();}
     function refresh(){save();render();}
     function render(){
+        capture();observer.disconnect();
+        const oldBody=root.querySelector(".pt-body");if(oldBody)scrollTop=oldBody.scrollTop;
         root.replaceChildren();
-        const toolbar=el("div",root);toolbar.className="pt-row";
+        const fixed=el("div",root);fixed.className="pt-fixed";
+        const toolbar=el("div",fixed);toolbar.className="pt-row";
         button(toolbar,rawMode?"Visual editor":"JSON",()=>{if(rawMode){try{load();}catch(e){alert(e.message);return;}}rawMode=!rawMode;hideRaw(!rawMode);render();});
         if(rawMode)return;
+        button(toolbar,"Import",importJSON);button(toolbar,"Export",exportJSON);
         button(toolbar,"+ Group",()=>{config.groups.push(group());refresh();});
-        const settings=el("div",root);settings.className="pt-row";
+        const settings=el("div",fixed);settings.className="pt-row";
         el("span",settings,"Separator");field(settings,config.separator??", ",v=>{config.separator=v;save();});
         for(const [key,label,def] of [["trim","Trim",true],["deduplicate","Dedup",false]]){
             const l=el("label",settings);field(l,config[key]??def,v=>{config[key]=v;save();},"input","checkbox");l.append(label);
         }
+        const body=el("div",root);body.className="pt-body";
         config.groups.forEach((g,i)=>{
-            const box=el("section",root), head=el("div",box);head.className="pt-row";
+            const box=el("section",body), head=el("div",box);head.className="pt-row";
             button(head,collapsed.has(g.id)?"▸":"▾",()=>{collapsed.has(g.id)?collapsed.delete(g.id):collapsed.add(g.id);render();});
             field(head,g.enabled!==false,v=>{g.enabled=v;refresh();},"input","checkbox");
             field(head,g.name??g.id,v=>{g.name=v;save();});
@@ -70,26 +85,28 @@ app.registerExtension({
                 for(const key of g.mode==="random_multi"?["count"]:["min","max"]){el("span",actions,key);field(actions,g[key]??1,v=>{g[key]=v;if(key==="min"&&v>(g.max??1))g.max=v;if(key==="max"&&v<(g.min??1))g.min=v;save();},"input","number").onchange=()=>render();}
             }
             if(g.mode==="free_text"){
-                field(box,g.positive,v=>{g.positive=v;save();},"textarea").placeholder="Positive";
-                field(box,g.negative,v=>{g.negative=v;save();},"textarea").placeholder="Negative";return;
+                area(box,g.positive,v=>{g.positive=v;save();},JSON.stringify([g.id,"free","positive"]));
+                area(box,g.negative,v=>{g.negative=v;save();},JSON.stringify([g.id,"free","negative"]),true);return;
             }
             g.variants??=[];
             g.variants.forEach((v,j)=>{
                 const row=el("div",box);row.className="pt-row";
                 field(row,v.selected!==false,on=>{if(on&&g.mode==="single")for(const other of g.variants)other.selected=false;v.selected=on;refresh();},"input","checkbox");
-                field(row,v.positive,t=>{v.positive=t;save();},"textarea").placeholder="Positive";
+                area(row,v.positive,t=>{v.positive=t;save();},JSON.stringify([g.id,v.id,"positive"]));
                 const neg=button(row,"−",()=>{negatives.has(v.id)?negatives.delete(v.id):negatives.add(v.id);render();},"Negative prompt");
                 neg.classList.toggle("pt-filled",!!v.negative);
                 button(row,"↑",()=>move(g.variants,j,-1));button(row,"↓",()=>move(g.variants,j,1));
                 button(row,"⧉",()=>{const copy={...v,id:uid()};if(g.mode==="single")copy.selected=false;g.variants.splice(j+1,0,copy);refresh();},"Copy variant");
                 button(row,"×",()=>{g.variants.splice(j,1);refresh();},"Delete variant");
-                if(negatives.has(v.id))field(box,v.negative,t=>{v.negative=t;neg.classList.toggle("pt-filled",!!t);save();},"textarea").placeholder="Negative";
+                if(negatives.has(v.id))area(box,v.negative,t=>{v.negative=t;neg.classList.toggle("pt-filled",!!t);save();},JSON.stringify([g.id,v.id,"negative"]),true);
             });
             button(box,"+ Variant",()=>{const v=variant();if(g.mode==="single"&&g.variants.some(x=>x.selected!==false))v.selected=false;g.variants.push(v);refresh();});
         });
+        body.scrollTop=scrollTop;persistUI();
     }
     node.addDOMWidget("prompt_editor","pt-editor",root,{serialize:false,hideOnZoom:true});
-    function restore(){try{load();hideRaw(true);rawMode=false;render();}catch(e){rawMode=true;hideRaw(false);render();console.warn("[PromptToolkit]",e);}}
+    function restore(){try{const ui=node.properties?.promptToolkitUI??{};collapsed.clear();negatives.clear();heights.clear();for(const id of ui.collapsed??[])collapsed.add(id);for(const id of ui.negatives??[])negatives.add(id);for(const [key,h] of Object.entries(ui.heights??{}))if(Number.isFinite(h)&&h>=28)heights.set(key,h);root.replaceChildren();load();hideRaw(true);rawMode=false;render();}catch(e){rawMode=true;hideRaw(false);render();console.warn("[PromptToolkit]",e);}}
+    const removed=node.onRemoved;node.onRemoved=function(...args){observer.disconnect();return removed?.apply(this,args);};
     const previous=node.onConfigure;
     node.onConfigure=function(...args){const result=previous?.apply(this,args);queueMicrotask(restore);return result;};
     queueMicrotask(()=>{restore();node.setSize([Math.max(node.size[0],560),Math.max(node.size[1],420)]);});

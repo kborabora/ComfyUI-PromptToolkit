@@ -7,3 +7,11 @@
 .pt-builder input[type=number]{max-width:55px}
 .pt-builder button{cursor:pointer;white-space:nowrap}
 .pt-builder .pt-filled{border-color:#e5a35c;color:#e5a35c}
+
+.pt-builder{display:flex;flex-direction:column;overflow:hidden}
+.pt-builder .pt-fixed{flex:none;background:inherit}
+.pt-builder .pt-body{flex:1;min-height:0;overflow:auto;overflow-anchor:none}
+.pt-builder textarea{min-height:28px;height:28px;line-height:16px}
+.pt-builder textarea.pt-negative{border-color:#986060;background:#302326}
+.pt-builder section{padding:4px;margin:4px 0}
+.pt-builder .pt-row{margin:2px 0}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.5
+
+- Fixed toolbar, persistent textarea heights and collapse state, JSON file import/export.
+
+
 ## 0.0.4 — Inline Prompt Builder editor
 
 Edit groups and variants directly in the node. JSON remains the serialized configuration. Raw JSON fallback is available.

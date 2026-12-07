@@ -27,3 +27,7 @@ Trim, ignore_empty and deduplicate control processing. Interior disconnected slo
 - 0.1.0: First working release.
 
 License not yet selected.
+
+## 0.0.5
+
+The toolbar stays visible while scrolling. Field heights and collapsed groups are stored in workflow node properties. Import/Export transfers prompt configuration as JSON (not layout).
