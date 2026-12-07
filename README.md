@@ -1,5 +1,9 @@
 # ComfyUI-PromptToolkit
 
+## 0.0.4 — Inline Prompt Builder editor
+
+Edit groups and variants directly in the node. JSON remains the serialized configuration. Raw JSON fallback is available.
+
 Modular prompt builder and dynamic string utilities for ComfyUI.
 
 Development version 0.0.2. No additional Python dependencies.

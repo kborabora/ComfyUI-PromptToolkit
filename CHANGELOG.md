@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.4 — Inline Prompt Builder editor
+
+Edit groups and variants directly in the node. JSON remains the serialized configuration. Raw JSON fallback is available.
+
 ## 0.0.3 (development)
 
 - Add Prompt Builder core, versioned JSON configuration, seeded selection and debug output.
