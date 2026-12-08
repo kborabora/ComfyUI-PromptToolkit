@@ -7,7 +7,7 @@ Build modular, reusable positive and negative prompts directly inside ComfyUI. C
 
 PromptToolkit provides two main nodes: **Prompt Builder** and **Dynamic String Join**. Both work with STRING values rather than model-specific conditioning, so they can be used with workflows that accept text prompts.
 
-**Status:** Early development (0.0.10). Tested with ComfyUI 0.47.0 and frontend 1.59.15. Other versions have not been systematically tested.
+**Status:** First public version (0.1.0). Tested with ComfyUI 0.47.0 and frontend 1.59.15. Other versions have not been systematically tested.
 
 ## Features
 

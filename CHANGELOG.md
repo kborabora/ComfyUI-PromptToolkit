@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0
+
+- First public version: modular prompt editing, paired negative fragments, seeded and interval selection, external groups and dynamic string joining.
+- Add MIT license, AI disclosure, user documentation and package metadata.
+- Update CI action versions.
+- No functional changes from 0.0.10.
+
 ## 0.0.10
 
 - Harden configuration validation and JSON errors.

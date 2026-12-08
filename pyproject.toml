@@ -1,0 +1,11 @@
+[project]
+name = "comfyui-prompttoolkit"
+version = "0.1.0"
+description = "Modular positive and negative prompt builder and dynamic string utilities for ComfyUI."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "kborabora" }]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/kborabora/ComfyUI-PromptToolkit"
